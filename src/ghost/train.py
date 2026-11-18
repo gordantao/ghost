@@ -87,16 +87,19 @@ def evaluate(model: GhostDefense, data: PlayData, idx: np.ndarray, cfg: TrainCon
 
 
 def train(data_path: Path, out_dir: Path, fold: int | None, n_folds: int,
-          model_overrides: dict, cfg: TrainConfig, device: str = 'auto') -> Path:
+          model_overrides: dict, cfg: TrainConfig, device: str = 'auto',
+          holdout_season: int | None = None) -> Path:
     torch.manual_seed(cfg.seed)
     rng = np.random.default_rng(cfg.seed)
     dev = pick_device(device)
 
     data = PlayData.load(data_path)
-    train_idx, val_idx, held_out = split_indices(data.game_id, fold, n_folds, cfg.val_frac, cfg.seed)
+    train_idx, val_idx, held_out = split_indices(data.game_id, fold, n_folds, cfg.val_frac, cfg.seed,
+                                                 data.season, holdout_season)
     fingerprint = data.fingerprint()
     data.to(dev)
-    print(f'device={dev} fold={fold} train={len(train_idx)} val={len(val_idx)} held_out={len(held_out)}')
+    split = f'holdout_season={holdout_season}' if holdout_season is not None else f'fold={fold}'
+    print(f'device={dev} {split} train={len(train_idx)} val={len(val_idx)} held_out={len(held_out)}')
 
     model_cfg = ModelConfig(n_dyn=data.dyn.shape[-1], n_glob=data.glob.shape[-1],
                             n_coverage=len(data.meta['coverage_vocab']),
@@ -154,7 +157,8 @@ def train(data_path: Path, out_dir: Path, fold: int | None, n_folds: int,
                 torch.save({
                     'model_config': asdict(model_cfg), 'train_config': asdict(cfg),
                     'state_dict': model.state_dict(), 'epoch': epoch,
-                    'fold': fold, 'n_folds': n_folds, 'data_path': str(data_path),
+                    'fold': fold, 'n_folds': n_folds, 'holdout_season': holdout_season,
+                    'data_path': str(data_path),
                     'data_fingerprint': fingerprint,
                 }, ckpt_path)
     print(f'best val loss {best:.4g}; saved {ckpt_path}')

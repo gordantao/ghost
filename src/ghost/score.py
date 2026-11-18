@@ -17,7 +17,9 @@ within the call, and H_call = H - H_within is the part that acts through the
 play call.
 
 Each play is scored only by the model whose fold held it out, so no score
-comes from a model that trained on that play.
+comes from a model that trained on that play. A run can instead hold out whole
+seasons (`ghost train --holdout-season`): one model per season, each scoring the
+season it never saw. The `fold` column then holds that season.
 """
 from __future__ import annotations
 
@@ -96,10 +98,34 @@ def fold_batches(ckpt: dict, data: PlayData, plays: np.ndarray, batch_size: int,
 
 
 def held_out_plays(ckpt: dict, data: PlayData) -> np.ndarray:
-    """Indices of the plays this fold's model never trained on."""
+    """Indices of the plays this fold's (or held-out season's) model never trained on."""
     _, _, held_out = split_indices(data.game_id, ckpt['fold'], ckpt['n_folds'],
-                                   ckpt['train_config']['val_frac'], ckpt['train_config']['seed'])
+                                   ckpt['train_config']['val_frac'], ckpt['train_config']['seed'],
+                                   data.season, ckpt.get('holdout_season'))
     return held_out
+
+
+def split_label(ckpt: dict) -> int:
+    """The `fold` column value: the fold index, or the held-out season."""
+    return ckpt['fold'] if ckpt.get('holdout_season') is None else ckpt['holdout_season']
+
+
+def find_checkpoints(runs_dir: Path) -> list[Path]:
+    """A run's fold*/ (cross-fitting) or season*/ (season holdout) checkpoints."""
+    ckpts = sorted(runs_dir.glob('fold*/model.pt')) + sorted(runs_dir.glob('season*/model.pt'))
+    if not ckpts:
+        raise FileNotFoundError(f'no fold*/model.pt or season*/model.pt checkpoints under {runs_dir}')
+    return ckpts
+
+
+def check_held_out_cover(ckpts: list[Path], data: PlayData) -> None:
+    """Every play must be held out by exactly one checkpoint, so each is scored once, out of sample."""
+    counts = np.zeros(len(data.game_id), dtype=np.int64)
+    for c in ckpts:
+        counts[held_out_plays(torch.load(c, map_location='cpu', weights_only=False), data)] += 1
+    if not (counts == 1).all():
+        raise ValueError(f'{(counts == 0).sum()} plays are held out by no checkpoint and '
+                         f'{(counts > 1).sum()} by several; the run does not cover the cache once')
 
 
 def receiver_rows(data: PlayData, idx: np.ndarray, batch: dict, cols: dict[str, np.ndarray]) -> pd.DataFrame:
@@ -130,7 +156,7 @@ def score_fold(ckpt_path: Path, data: PlayData, n_samples: int, batch_size: int,
         cols['H_call'] = cols['H'] - cols['H_within']
         frames.append(receiver_rows(data, idx, batch, cols))
     out = pd.concat(frames, ignore_index=True)
-    out['fold'] = ckpt['fold']
+    out['fold'] = split_label(ckpt)
     return out
 
 
@@ -160,10 +186,12 @@ def aggregate_players(plays: pd.DataFrame, players_csvs: list[Path] | None) -> p
 
 
 def check_checkpoints(ckpts: list[Path]) -> tuple[Path, str]:
-    """Every fold must come from one cross-fitting run; return its cache path and fingerprint.
+    """Every checkpoint must come from one run; return its cache path and fingerprint.
 
     Folds with different n_folds, seed, val_frac or cache would hold out
-    overlapping or incomplete sets of plays.
+    overlapping or incomplete sets of plays. A season-holdout run needs one
+    checkpoint per distinct season (whether those cover the cache is checked
+    against the data by `check_held_out_cover`).
     """
     metas = []
     for c in ckpts:
@@ -171,25 +199,30 @@ def check_checkpoints(ckpts: list[Path]) -> tuple[Path, str]:
         metas.append({'fold': ck['fold'], 'n_folds': ck['n_folds'], 'seed': ck['train_config']['seed'],
                       'val_frac': ck['train_config']['val_frac'],
                       'data_path': os.path.normpath(ck['data_path']),
-                      'data_fingerprint': ck['data_fingerprint']})
-    for key in ('n_folds', 'seed', 'val_frac', 'data_path', 'data_fingerprint'):
+                      'data_fingerprint': ck['data_fingerprint'],
+                      'by_season': ck.get('holdout_season') is not None,
+                      'holdout_season': ck.get('holdout_season')})
+    for key in ('by_season', 'n_folds', 'seed', 'val_frac', 'data_path', 'data_fingerprint'):
         values = {m[key] for m in metas}
         if len(values) != 1:
-            raise ValueError(f'fold checkpoints disagree on {key}: '
+            raise ValueError(f'checkpoints disagree on {key}: '
                              + ', '.join(f'{c.parent.name}={m[key]}' for c, m in zip(ckpts, metas)))
-    n_folds = metas[0]['n_folds']
-    folds = sorted(m['fold'] for m in metas)
-    if folds != list(range(n_folds)):
-        raise ValueError(f'expected one checkpoint for each of folds 0..{n_folds - 1}, found {folds}')
+    if metas[0]['by_season']:
+        seasons = [m['holdout_season'] for m in metas]
+        if len(set(seasons)) != len(seasons):
+            raise ValueError(f'several checkpoints hold out the same season: {sorted(seasons)}')
+    else:
+        n_folds = metas[0]['n_folds']
+        folds = sorted(m['fold'] for m in metas)
+        if folds != list(range(n_folds)):
+            raise ValueError(f'expected one checkpoint for each of folds 0..{n_folds - 1}, found {folds}')
     return Path(metas[0]['data_path']), metas[0]['data_fingerprint']
 
 
 def load_cross_fit(data_path: Path | None, runs_dir: Path,
                    device: str) -> tuple[list[Path], PlayData, torch.device]:
-    """Every fold checkpoint of a run, and the unchanged cache they trained on, on `device`."""
-    ckpts = sorted(runs_dir.glob('fold*/model.pt'))
-    if not ckpts:
-        raise FileNotFoundError(f'no fold*/model.pt checkpoints under {runs_dir}')
+    """Every checkpoint of a run, and the unchanged cache they trained on, on `device`."""
+    ckpts = find_checkpoints(runs_dir)
     trained_on, fingerprint = check_checkpoints(ckpts)
     if data_path is None:
         data_path = trained_on
@@ -201,6 +234,7 @@ def load_cross_fit(data_path: Path | None, runs_dir: Path,
     if data.fingerprint() != fingerprint:
         raise ValueError(f'{data_path} has changed since training (play order differs); '
                          'scoring would rebuild the wrong held-out splits')
+    check_held_out_cover(ckpts, data)
     data.to(dev)
     return ckpts, data, dev
 

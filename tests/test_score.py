@@ -1,11 +1,14 @@
 from pathlib import Path
+from types import SimpleNamespace
 
+import numpy as np
 import pandas as pd
 import pytest
 import torch
 
 from ghost.preprocess import DEF
-from ghost.score import aggregate_players, check_checkpoints, heliocentricity, player_names
+from ghost.score import (aggregate_players, check_checkpoints, check_held_out_cover, find_checkpoints,
+                         heliocentricity, player_names, split_label)
 
 
 def test_h_is_zero_when_ghosts_match_reality(batch):
@@ -52,6 +55,45 @@ def test_check_checkpoints_rejects_mixed_seeds(tmp_path):
     ckpts = _write_folds(tmp_path, [0, 1]) + _write_folds(tmp_path, [2], seed=1)
     with pytest.raises(ValueError, match='seed'):
         check_checkpoints(ckpts)
+
+
+def _write_seasons(tmp_path, seasons, seed=0):
+    paths = []
+    for season in seasons:
+        path = tmp_path / f'season{season}' / 'model.pt'
+        path.parent.mkdir(parents=True, exist_ok=True)
+        torch.save({'fold': None, 'n_folds': 5, 'holdout_season': season, 'data_path': 'data/x.npz',
+                    'data_fingerprint': 'abc', 'train_config': {'seed': seed, 'val_frac': 0.1}}, path)
+        paths.append(path)
+    return paths
+
+
+def test_check_checkpoints_accepts_a_season_holdout_run(tmp_path):
+    ckpts = _write_seasons(tmp_path, [2021, 2022])
+    assert find_checkpoints(tmp_path) == ckpts
+    assert check_checkpoints(ckpts) == (Path('data/x.npz'), 'abc')
+    assert split_label(torch.load(ckpts[1], weights_only=False)) == 2022
+
+
+def test_check_checkpoints_rejects_mixed_or_repeated_seasons(tmp_path):
+    with pytest.raises(ValueError, match='by_season'):
+        check_checkpoints(_write_folds(tmp_path / 'a', [0]) + _write_seasons(tmp_path / 'a', [2021]))
+    twice = _write_seasons(tmp_path / 'b', [2021]) + _write_seasons(tmp_path / 'c', [2021])
+    with pytest.raises(ValueError, match='same season'):
+        check_checkpoints(twice)
+
+
+def test_held_out_cover_needs_every_season_once(tmp_path):
+    game_id = np.repeat(np.arange(20), 4)
+    data = SimpleNamespace(game_id=game_id, season=np.where(game_id < 12, 2021, 2022))
+    check_held_out_cover(_write_seasons(tmp_path / 'both', [2021, 2022]), data)
+    with pytest.raises(ValueError, match='32 plays are held out by no checkpoint'):
+        check_held_out_cover(_write_seasons(tmp_path / 'one', [2021]), data)
+
+
+def test_held_out_cover_accepts_a_complete_fold_run(tmp_path):
+    data = SimpleNamespace(game_id=np.repeat(np.arange(30), 3), season=None)
+    check_held_out_cover(_write_folds(tmp_path, range(3)), data)
 
 
 def test_aggregate_players_splits_total_and_within_call():
