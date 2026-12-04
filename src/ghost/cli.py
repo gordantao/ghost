@@ -43,16 +43,18 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument('--min-frames', type=int, default=10)
 
     model_required = ('n_dyn', 'n_glob', 'n_coverage', 'max_frames')
-    p = sub.add_parser('train', help='train one fold (or all data with --fold all)')
+    p = sub.add_parser('train', help='train one fold (or all data with --fold all, or one season holdout)')
     p.add_argument('--data', type=Path, default=DEFAULT_DATA)
     p.add_argument('--runs', type=Path, default=DEFAULT_RUNS)
     p.add_argument('--fold', default='0', help='held-out fold index, or "all"')
+    p.add_argument('--holdout-season', type=int, default=None,
+                   help='hold out every play from this season instead of a fold -> <runs>/season<YEAR>')
     p.add_argument('--n-folds', type=int, default=5)
     p.add_argument('--device', default='auto')
     add_dataclass_args(p, ModelConfig, skip=model_required)
     add_dataclass_args(p, TrainConfig)
 
-    p = sub.add_parser('score', help='heliocentricity from cross-fitted fold models')
+    p = sub.add_parser('score', help='heliocentricity from cross-fitted fold (or season-holdout) models')
     p.add_argument('--data', type=Path, default=None, help='default: the cache the folds trained on')
     p.add_argument('--runs', type=Path, default=DEFAULT_RUNS)
     p.add_argument('--out', type=Path, default=None, help='default: <runs>/scores')
@@ -117,11 +119,14 @@ def main(argv: list[str] | None = None) -> None:
         preprocess(args.raw or [DEFAULT_RAW], args.out, args.max_frames, args.min_frames)
     elif args.command == 'train':
         from .train import train
-        fold = None if args.fold == 'all' else int(args.fold)
-        out_dir = args.runs / ('all' if fold is None else f'fold{fold}')
+        if args.holdout_season is not None:
+            fold, out_dir = None, args.runs / f'season{args.holdout_season}'
+        else:
+            fold = None if args.fold == 'all' else int(args.fold)
+            out_dir = args.runs / ('all' if fold is None else f'fold{fold}')
         train(args.data, out_dir, fold, args.n_folds,
               collect(args, ModelConfig, skip=model_required),
-              TrainConfig(**collect(args, TrainConfig)), args.device)
+              TrainConfig(**collect(args, TrainConfig)), args.device, args.holdout_season)
     elif args.command == 'score':
         from .score import score
         score(args.data, args.runs, args.out or args.runs / 'scores', args.samples,

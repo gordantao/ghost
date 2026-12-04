@@ -36,7 +36,7 @@ import torch.nn.functional as F
 
 from .data import PlayData
 from .score import (actual_separation, fold_batches, ghost_separation, held_out_plays, load_cross_fit,
-                    receiver_rows, two_ghosts)
+                    receiver_rows, split_label, two_ghosts)
 from .train import load_model
 
 QUANTITIES = ('H', 'H_within', 'H_call')
@@ -96,7 +96,7 @@ def spread_fold(ckpt_path: Path, data: PlayData, n_samples: int, batch_size: int
         spread = batch_spread(model, batch, n_samples, seed)
         frames.append(receiver_rows(data, idx, batch, {k: v.cpu().numpy() for k, v in spread.items()}))
     out = pd.concat(frames, ignore_index=True)
-    out['fold'] = ckpt['fold']
+    out['fold'] = split_label(ckpt)
     return out
 
 
