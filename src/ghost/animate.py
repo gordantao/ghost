@@ -14,9 +14,9 @@ import numpy as np
 import pandas as pd
 import torch
 
-from .data import PlayData, split_indices
+from .data import PlayData
 from .preprocess import BALL, DEF, FIELD_WIDTH, FPS, GROUP_VOCAB, OFF, RECEIVER_GROUPS
-from .score import check_checkpoints, heliocentricity, player_names
+from .score import check_checkpoints, find_checkpoints, heliocentricity, held_out_plays, player_names
 from .train import load_model, pick_device
 
 # Reference categorical palette, first three slots (validated all-pairs, light surface).
@@ -43,15 +43,12 @@ def select_play(game_id: np.ndarray, play_id: np.ndarray, game: int | None, play
     return int(rng.choice(candidates))
 
 
-def holdout_checkpoint(ckpts: list[Path], game_id: np.ndarray, idx: int) -> Path:
-    """The fold checkpoint whose held-out split contains play `idx`."""
+def holdout_checkpoint(ckpts: list[Path], data: PlayData, idx: int) -> Path:
+    """The checkpoint whose held-out split (fold or season) contains play `idx`."""
     for c in ckpts:
-        ck = torch.load(c, map_location='cpu', weights_only=False)
-        _, _, held_out = split_indices(game_id, ck['fold'], ck['n_folds'],
-                                       ck['train_config']['val_frac'], ck['train_config']['seed'])
-        if idx in held_out:
+        if idx in held_out_plays(torch.load(c, map_location='cpu', weights_only=False), data):
             return c
-    raise ValueError(f'no fold checkpoint holds out play index {idx}')
+    raise ValueError(f'no checkpoint holds out play index {idx}')
 
 
 @torch.no_grad()
@@ -182,9 +179,7 @@ def render(play: dict, obs_frames: int, title: str, subtitle: str, labels: dict[
 def animate(runs_dir: Path, out: Path | None, game: int | None = None, play: int | None = None,
             n_samples: int = 16, actual_call: bool = False, players_csvs: list[Path] | None = None,
             seed: int | None = None, device: str = 'cpu', show: bool = False) -> Path | None:
-    ckpts = sorted(runs_dir.glob('fold*/model.pt'))
-    if not ckpts:
-        raise FileNotFoundError(f'no fold*/model.pt checkpoints under {runs_dir}')
+    ckpts = find_checkpoints(runs_dir)
     data_path, fingerprint = check_checkpoints(ckpts)
     data = PlayData.load(data_path)
     if data.fingerprint() != fingerprint:
@@ -193,7 +188,7 @@ def animate(runs_dir: Path, out: Path | None, game: int | None = None, play: int
     rng = np.random.default_rng(seed)
     idx = select_play(data.game_id, data.play_id, game, play, rng)
     game_id, play_id = int(data.game_id[idx]), int(data.play_id[idx])
-    ckpt_path = holdout_checkpoint(ckpts, data.game_id, idx)
+    ckpt_path = holdout_checkpoint(ckpts, data, idx)
     model, _ = load_model(ckpt_path, pick_device(device))
     print(f'game {game_id} play {play_id} (index {idx}), ghost from {ckpt_path.parent.name}')
 

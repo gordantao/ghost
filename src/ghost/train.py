@@ -12,6 +12,7 @@ import torch
 
 from .data import PlayData, split_indices
 from .model import GhostDefense, ModelConfig, elbo_loss, sample_ade
+from .preprocess import OFF
 
 
 @dataclass
@@ -71,32 +72,47 @@ def batches(idx: np.ndarray, size: int, shuffle: bool, rng: np.random.Generator)
 @torch.no_grad()
 def evaluate(model: GhostDefense, data: PlayData, idx: np.ndarray, cfg: TrainConfig,
              rng: np.random.Generator) -> dict[str, float]:
+    from .calibration import pit_values   # lazy: calibration imports score, which imports this module
+    from .score import RECEIVER_IDS
     model.eval()
     # Same posterior and ghost noise every epoch, so validation metrics compare across epochs.
     generator = torch.Generator(device=data.length.device).manual_seed(cfg.seed)
     totals, n = {}, 0
+    pit = np.zeros(4)   # receiver-frame sums: count, u, u == 0, u == 1
     for b in batches(idx, cfg.batch_size, False, rng):
         batch = data.batch(b.to(data.length.device))
         terms = elbo_loss(model(batch, generator=generator), batch, model.cfg.obs_frames, cfg.beta)
-        terms['ade_mean'], terms['ade_min'] = sample_ade(
-            model.sample(batch, cfg.eval_samples, generator=generator), batch, model.cfg.obs_frames)
+        samples = model.sample(batch, cfg.eval_samples, generator=generator)
+        terms['ade_mean'], terms['ade_min'] = sample_ade(samples, batch, model.cfg.obs_frames)
+        # PIT of the nearest-defender distance, from the same samples (no extra draws).
+        u, mask = pit_values(samples, batch, model.cfg.obs_frames)
+        keep = mask[:, :, None] & torch.isin(batch['group'][:, OFF][:, None, :],
+                                             torch.tensor(RECEIVER_IDS, device=u.device))
+        u = u[keep]
+        pit += [u.numel(), float(u.sum()), float((u == 0).sum()), float((u == 1).sum())]
         for key, value in terms.items():
             totals[key] = totals.get(key, 0.0) + float(value) * len(b)
         n += len(b)
-    return {key: value / n for key, value in totals.items()}
+    out = {key: value / n for key, value in totals.items()}
+    if pit[0] > 0:
+        out.update(pit_mean=pit[1] / pit[0], pit_low=pit[2] / pit[0], pit_high=pit[3] / pit[0])
+    return out
 
 
 def train(data_path: Path, out_dir: Path, fold: int | None, n_folds: int,
-          model_overrides: dict, cfg: TrainConfig, device: str = 'auto') -> Path:
+          model_overrides: dict, cfg: TrainConfig, device: str = 'auto',
+          holdout_season: int | None = None) -> Path:
     torch.manual_seed(cfg.seed)
     rng = np.random.default_rng(cfg.seed)
     dev = pick_device(device)
 
     data = PlayData.load(data_path)
-    train_idx, val_idx, held_out = split_indices(data.game_id, fold, n_folds, cfg.val_frac, cfg.seed)
+    train_idx, val_idx, held_out = split_indices(data.game_id, fold, n_folds, cfg.val_frac, cfg.seed,
+                                                 data.season, holdout_season)
     fingerprint = data.fingerprint()
     data.to(dev)
-    print(f'device={dev} fold={fold} train={len(train_idx)} val={len(val_idx)} held_out={len(held_out)}')
+    split = f'holdout_season={holdout_season}' if holdout_season is not None else f'fold={fold}'
+    print(f'device={dev} {split} train={len(train_idx)} val={len(val_idx)} held_out={len(held_out)}')
 
     model_cfg = ModelConfig(n_dyn=data.dyn.shape[-1], n_glob=data.glob.shape[-1],
                             n_coverage=len(data.meta['coverage_vocab']),
@@ -154,7 +170,8 @@ def train(data_path: Path, out_dir: Path, fold: int | None, n_folds: int,
                 torch.save({
                     'model_config': asdict(model_cfg), 'train_config': asdict(cfg),
                     'state_dict': model.state_dict(), 'epoch': epoch,
-                    'fold': fold, 'n_folds': n_folds, 'data_path': str(data_path),
+                    'fold': fold, 'n_folds': n_folds, 'holdout_season': holdout_season,
+                    'data_path': str(data_path),
                     'data_fingerprint': fingerprint,
                 }, ckpt_path)
     print(f'best val loss {best:.4g}; saved {ckpt_path}')

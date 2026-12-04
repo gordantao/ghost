@@ -75,14 +75,24 @@ def game_folds(game_id: np.ndarray, n_folds: int, seed: int) -> np.ndarray:
 
 
 def split_indices(game_id: np.ndarray, fold: int | None, n_folds: int, val_frac: float,
-                  seed: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+                  seed: int, season: np.ndarray | None = None,
+                  holdout_season: int | None = None) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """(train, val, held-out) play indices.
 
-    Held-out is the plays in `fold` (empty when fold is None, i.e. train on all).
-    A `val_frac` share of the remaining games is used for checkpoint selection.
+    Held-out is the plays in `fold` (empty when fold is None, i.e. train on all),
+    or, when `holdout_season` is given, every play from that season (`fold` is
+    then ignored). A `val_frac` share of the remaining games is used for
+    checkpoint selection.
     """
     all_idx = np.arange(len(game_id))
-    if fold is None:
+    if holdout_season is not None:
+        if season is None:
+            raise ValueError('a season holdout needs a cache that stores season (re-run ghost preprocess)')
+        in_season = np.asarray(season) == holdout_season
+        if not in_season.any():
+            raise ValueError(f'no plays from season {holdout_season} (cache has {sorted(set(season.tolist()))})')
+        held_out, rest = all_idx[in_season], all_idx[~in_season]
+    elif fold is None:
         held_out = all_idx[:0]
         rest = all_idx
     else:
