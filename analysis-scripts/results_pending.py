@@ -4,7 +4,7 @@ Runs on scores CSVs only (plus small cache arrays for the residual-separation ba
 so it is safe on the 8 GB laptop. Reuses the reliability helpers in results_prelim.py.
 
 Usage (from big_data_bowl/):
-  python analysis/results_pending.py data/processed/combined.npz
+  python analysis-scripts/results_pending.py data/processed/combined.npz
 """
 import json
 import sys

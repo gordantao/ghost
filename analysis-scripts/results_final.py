@@ -4,7 +4,7 @@ Same protocols as results_prelim.py. Input: a scores_v5 run (`ghost score` at d8
 centered by fold, position group, alignment at the snap and frame offset, against route runners) plus the snap-alignment table.
 Reads only `glob`, `game_id`, `play_id` from the cache (no `dyn`), so it is safe on the laptop.
 Usage (from big_data_bowl/):
-  python analysis/results_final.py RUN/scores_v5 data/processed/combined.npz SNAP_ALIGNMENT_PLAYS.csv
+  python analysis-scripts/results_final.py RUN/scores_v5 data/processed/combined.npz SNAP_ALIGNMENT_PLAYS.csv
 """
 import json
 import sys

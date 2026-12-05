@@ -4,7 +4,7 @@ Route-run plays only, scores centered by fold, position group, alignment at the 
 (`ghost score` at d8b604d, cells from route runners). Split-half: per season, a random half of the games; player means with >= 50
 plays in each half; mean r over 200 splits; interval = mean of player-bootstrap intervals over 20 splits.
 Stability: 2021 vs 2022 means, >= 100 route plays in each season; also split by players who changed team.
-Usage (from big_data_bowl/): python analysis/results_final_reliability.py RUN_DIR [RUN_DIR ...]
+Usage (from big_data_bowl/): python analysis-scripts/results_final_reliability.py RUN_DIR [RUN_DIR ...]
 """
 import os
 import sys

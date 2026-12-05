@@ -4,7 +4,7 @@ Same split-half protocol as results_final.py (per season random halves of games,
 200 splits, player-bootstrap interval) and the same season-to-season stability (>= 100 plays per season).
 Targets and yards per route exist only for 2022 (BDB 2025 player_play.csv), so every stat is also shown on
 2022 alone, where each half has about half as many plays.
-Usage (from big_data_bowl/): python analysis/reference_reliability.py RUN/scores_v5
+Usage (from big_data_bowl/): python analysis-scripts/reference_reliability.py RUN/scores_v5
 """
 import sys
 from pathlib import Path

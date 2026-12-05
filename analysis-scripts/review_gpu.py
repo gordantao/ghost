@@ -10,7 +10,7 @@
    same situation. Also the real call mix vs the model's p(call) on real 1st-and-10 and 3rd-and-7+ plays.
 
 Needs the combined branch (causal + density). Usage (from big_data_bowl/, on a GPU node):
-  PYTHONPATH=.../ghost_branches/combined/src python analysis/review_gpu.py RUN_DIR OUT_DIR [PLAYS_PER_FOLD]
+  PYTHONPATH=.../ghost_branches/combined/src python analysis-scripts/review_gpu.py RUN_DIR OUT_DIR [PLAYS_PER_FOLD]
 """
 import sys
 from pathlib import Path

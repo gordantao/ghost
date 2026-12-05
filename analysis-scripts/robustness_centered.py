@@ -11,7 +11,7 @@ the centered scores (density at sigma = 1 and 8, and nearest distance), all from
                   score_first_frames.py)
 Route-run plays only, by the whole-play `ran_route` of the cross-fit scores (the 20-frame cache would apply the
 2021 tracking rule at frame 20). Players with >= 150 route plays in both versions.
-Usage (from big_data_bowl/): python analysis/robustness_centered.py
+Usage (from big_data_bowl/): python analysis-scripts/robustness_centered.py
 """
 import sys
 from pathlib import Path

@@ -4,7 +4,7 @@ Everything here runs on the scores CSV plus small cache arrays (no `dyn`), so it
 safe on the 8 GB laptop. Outputs LaTeX-ready numbers (stdout) and figures.
 
 Usage (from big_data_bowl/):
-  python analysis/results_prelim.py runs/bdb2023_2025_e160_cosine/scores \
+  python analysis-scripts/results_prelim.py runs/bdb2023_2025_e160_cosine/scores \
       data/processed/combined.npz --figs ../methodology/STOR290_Research_Paper_Template/figures
 """
 import argparse

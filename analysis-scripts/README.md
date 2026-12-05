@@ -2,7 +2,7 @@
 
 Scripts behind the numbers, tables and figures in the HALO paper. They sit on top of the `ghost` package: the GPU
 ones load fold models, and the rest read the CSVs that `ghost score` writes. Run them from the repo root
-(`python analysis/<script>.py ...`). Every script's docstring gives its usage. Most CSV-only scripts are safe on the
+(`python analysis-scripts/<script>.py ...`). Every script's docstring gives its usage. Most CSV-only scripts are safe on the
 laptop. The GPU ones, and those that need Longleaf-only intermediate files, ran on Longleaf; their `.sbatch` files are
 here too. Paths inside the job scripts point at the author's Longleaf work directory, so change them before reuse.
 

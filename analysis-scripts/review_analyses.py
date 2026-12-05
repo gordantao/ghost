@@ -3,7 +3,7 @@
 CSV-only on a scores_v5 run (route-run plays, centered density scores), plus `glob` from the cache for residual
 separation and the raw plays/player_play files for team and targets. Safe on the laptop.
 Usage (from big_data_bowl/):
-  python analysis/review_analyses.py RUN/scores_v5 data/processed/combined.npz
+  python analysis-scripts/review_analyses.py RUN/scores_v5 data/processed/combined.npz
 """
 import json
 import sys
