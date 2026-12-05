@@ -106,7 +106,7 @@ for key, (stem, sigma, label, tab) in MEASURES.items():
         summary[g] = dict(n=len(d), above=int((d.lo > 0).sum()), below=int((d.hi < 0).sum()),
                           rho=d.value.rank().corr(d.nfl_id.map(other_val).rank()))
     boards[key], summaries[key] = m, summary
-    sym = rf'H_{{\mathrm{{dens}},{sigma}}}'
+    sym = rf'\mathbf{{H}}_{{\mathrm{{dens}},{sigma}}}'
     lines = [r'\begin{table}[H]', r'\centering',
              rf'\caption{{{label} defender-density gravity (${sym}$, $\sigma = {sigma}$ yard{"s" if sigma > 1 else ""}): '
              rf'the receivers ranked highest and lowest within each position, among players with at least {MIN_PLAYS} '
