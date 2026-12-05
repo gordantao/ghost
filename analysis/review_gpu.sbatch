@@ -1,0 +1,16 @@
+#!/bin/bash
+#SBATCH --job-name=review_gpu
+#SBATCH --partition=a100-gpu
+#SBATCH --qos=gpu_access
+#SBATCH --gres=gpu:1
+#SBATCH --ntasks=1
+#SBATCH --cpus-per-task=4
+#SBATCH --mem=48G
+#SBATCH --time=4:00:00
+#SBATCH --output=logs/%x_%j.out
+#SBATCH --error=logs/%x_%j.err
+set -euo pipefail
+cd "$SLURM_SUBMIT_DIR"
+module load cuda/12.9
+export PYTHONPATH=/work/users/g/t/gtao/ghost_branches/combined/src PYTHONUNBUFFERED=1
+$HOME/.conda/envs/ghost_env/bin/python ../ghost_adhoc/review_gpu.py "$@"
